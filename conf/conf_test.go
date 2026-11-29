@@ -1,9 +1,11 @@
 package conf
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -406,5 +408,51 @@ func TestServerBasePathConfig(t *testing.T) {
 	t.Setenv("AXONHUB_SERVER_BASE_PATH", "https://example.com")
 	if _, _, err = loadConfig(configFile); err == nil {
 		t.Fatal("invalid base_path was accepted")
+	}
+}
+
+func TestExternalAuthConfigAndRedaction(t *testing.T) {
+	t.Setenv("AXONHUB_TEST_EXTERNAL_KEY", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	t.Setenv("AXONHUB_TEST_DIRECTORY_CREDENTIAL", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA")
+	cfg, _, err := loadConfig(writeTestConfig(t, `
+server:
+  public_url: https://dashboard.example.com
+  base_path: /tools
+external_auth:
+  enabled: true
+  transaction_key_env: AXONHUB_TEST_EXTERNAL_KEY
+  providers:
+    - id: primary
+      display_name: Example Directory
+      issuer: https://identity.example.com
+      api_origin: https://internal.identity.example.com
+      login_url: https://identity.example.com/sign-in
+      audience: dashboard
+      callback_uri: https://dashboard.example.com/tools/oauth/external/callback
+      credential_env: AXONHUB_TEST_DIRECTORY_CREDENTIAL
+      timeout: 3s
+      links:
+        - subject: "user-with-private-subject"
+          user_id: 44
+          user_created_at: "2026-01-15T10:20:30.123456Z"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, ok := cfg.ExternalRegistry.Link("https://identity.example.com", "user-with-private-subject")
+	if !ok || link.UserID != 44 || link.UserCreatedAt.Nanosecond() != 123456000 {
+		t.Fatal("external account link did not load")
+	}
+	if cfg.ExternalAuth.Providers[0].Timeout != 3*time.Second {
+		t.Fatal("external provider timeout did not load")
+	}
+	data, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, private := range []string{"user-with-private-subject", "AXONHUB_TEST_DIRECTORY_CREDENTIAL", "identity.example.com", "external_auth"} {
+		if strings.Contains(string(data), private) {
+			t.Fatalf("config serialization exposes external authentication configuration")
+		}
 	}
 }

@@ -17,27 +17,32 @@ import (
 	"github.com/looplj/axonhub/internal/log"
 	"github.com/looplj/axonhub/internal/server/assets"
 	"github.com/looplj/axonhub/internal/server/biz"
+	"github.com/looplj/axonhub/internal/server/externalauth"
 )
 
 type SystemHandlersParams struct {
 	fx.In
 
 	SystemService *biz.SystemService
+	ExternalAuth  *externalauth.Registry `optional:"true"`
 }
 
 func NewSystemHandlers(params SystemHandlersParams) *SystemHandlers {
 	return &SystemHandlers{
 		SystemService: params.SystemService,
+		externalAuth:  params.ExternalAuth,
 	}
 }
 
 type SystemHandlers struct {
 	SystemService *biz.SystemService
+	externalAuth  *externalauth.Registry
 }
 
 // SystemStatusResponse 系统状态响应.
 type SystemStatusResponse struct {
-	IsInitialized bool `json:"isInitialized"`
+	IsInitialized         bool                          `json:"isInitialized"`
+	ExternalAuthProviders []externalauth.PublicProvider `json:"externalAuthProviders,omitempty"`
 }
 
 // HealthResponse 健康检查响应.
@@ -82,9 +87,11 @@ func (h *SystemHandlers) GetSystemStatus(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, SystemStatusResponse{
-		IsInitialized: isInitialized,
-	})
+	response := SystemStatusResponse{IsInitialized: isInitialized}
+	if isInitialized && h.externalAuth != nil {
+		response.ExternalAuthProviders = h.externalAuth.Public
+	}
+	c.JSON(http.StatusOK, response)
 }
 
 // Health returns the application health status and build information.

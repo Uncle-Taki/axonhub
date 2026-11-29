@@ -49,6 +49,7 @@ type Handlers struct {
 	Copilot            *api.CopilotHandlers
 	RequestContent     *api.RequestContentHandlers
 	OIDC               *api.OIDCHandlers
+	ExternalAuth       *api.ExternalAuthHandlers
 	RequestPreview     *api.RequestPreviewHandlers
 }
 
@@ -69,6 +70,11 @@ func SetupRoutes(server *Server, handlers Handlers, client *ent.Client, services
 
 	// Serve static frontend files
 	server.NoRoute(static.Handler(server.Config.BasePath))
+
+	// Register sensitive exchange routes before general request tracing.
+	if handlers.ExternalAuth != nil {
+		handlers.ExternalAuth.RegisterRoutes(server.Group("", middleware.WithTimeout(server.Config.RequestTimeout)))
+	}
 
 	server.Use(middleware.AccessLog())
 	server.Use(middleware.WithEntClient(client))

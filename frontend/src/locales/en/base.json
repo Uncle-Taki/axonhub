@@ -361,6 +361,7 @@
   "auth.signIn.form.password.placeholder": "Enter your password",
   "auth.signIn.form.signInButton": "Sign in",
   "auth.signIn.form.signingIn": "Signing in...",
+  "auth.signIn.external.failed": "External sign-in failed. Wait if the provider is busy, then start again.",
   "auth.signIn.oidc.divider": "Or continue with",
   "auth.signIn.validation.emailRequired": "Email is required",
   "auth.signIn.validation.emailInvalid": "Please enter a valid email address",

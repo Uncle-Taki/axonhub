@@ -22,23 +22,26 @@ import (
 	"github.com/looplj/axonhub/internal/server"
 	"github.com/looplj/axonhub/internal/server/biz"
 	"github.com/looplj/axonhub/internal/server/db"
+	"github.com/looplj/axonhub/internal/server/externalauth"
 	"github.com/looplj/axonhub/internal/server/gc"
 )
 
 type Config struct {
 	fx.Out `yaml:"-" json:"-"`
 
-	DB               db.Config           `conf:"db" yaml:"db" json:"db"`
-	Log              log.Config          `conf:"log" yaml:"log" json:"log"`
-	APIServer        server.Config       `conf:"server" yaml:"server" json:"server"`
-	Metrics          metrics.Config      `conf:"metrics" yaml:"metrics" json:"metrics"`
-	GC               gc.Config           `conf:"gc" yaml:"gc" json:"gc"`
-	Cache            xcache.Config       `conf:"cache" yaml:"cache" json:"cache"`
-	ProviderQuota    providerQuotaConfig `conf:"provider_quota" yaml:"provider_quota" json:"provider_quota"`
-	OIDC             biz.OIDCConfig      `conf:"oidc" yaml:"oidc" json:"oidc"`
-	DisableSSLVerify bool                `name:"disable_ssl_verify" yaml:"-" json:"-"`
-	AllowNoAuth      bool                `name:"allow_no_auth" yaml:"-" json:"-"`
-	APIKeyPrefix     string              `name:"api_key_prefix" yaml:"-" json:"-"`
+	DB               db.Config              `conf:"db" yaml:"db" json:"db"`
+	Log              log.Config             `conf:"log" yaml:"log" json:"log"`
+	APIServer        server.Config          `conf:"server" yaml:"server" json:"server"`
+	Metrics          metrics.Config         `conf:"metrics" yaml:"metrics" json:"metrics"`
+	GC               gc.Config              `conf:"gc" yaml:"gc" json:"gc"`
+	Cache            xcache.Config          `conf:"cache" yaml:"cache" json:"cache"`
+	ProviderQuota    providerQuotaConfig    `conf:"provider_quota" yaml:"provider_quota" json:"provider_quota"`
+	OIDC             biz.OIDCConfig         `conf:"oidc" yaml:"oidc" json:"oidc"`
+	ExternalAuth     externalauth.Config    `conf:"external_auth" yaml:"external_auth" json:"-"`
+	ExternalRegistry *externalauth.Registry `conf:"-" yaml:"-" json:"-"`
+	DisableSSLVerify bool                   `name:"disable_ssl_verify" yaml:"-" json:"-"`
+	AllowNoAuth      bool                   `name:"allow_no_auth" yaml:"-" json:"-"`
+	APIKeyPrefix     string                 `name:"api_key_prefix" yaml:"-" json:"-"`
 }
 
 type providerQuotaConfig struct {
@@ -180,6 +183,10 @@ func unmarshal(v *viper.Viper) (Config, error) {
 		return Config{}, err
 	}
 	config.APIServer.BasePath = basePath
+	config.ExternalRegistry, err = externalauth.NewRegistry(config.ExternalAuth, config.APIServer.PublicURL, basePath)
+	if err != nil {
+		return Config{}, err
+	}
 
 	config.APIServer.Safeguards.ClassifierModel = strings.TrimSpace(config.APIServer.Safeguards.ClassifierModel)
 	seenReviewers := map[string]bool{config.APIServer.Safeguards.ClassifierModel: true}
@@ -401,6 +408,9 @@ func setDefaults(v *viper.Viper) {
 
 	// OIDC defaults
 	v.SetDefault("oidc.providers", []biz.OIDCProvider{})
+	v.SetDefault("external_auth.enabled", false)
+	v.SetDefault("external_auth.transaction_key_env", "")
+	v.SetDefault("external_auth.providers", []externalauth.ProviderConfig{})
 }
 
 // parseLogLevel converts a string log level to zapcore.Level.

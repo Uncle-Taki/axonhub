@@ -23,6 +23,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/channeloverridetemplate"
 	"github.com/looplj/axonhub/internal/ent/channelprobe"
 	"github.com/looplj/axonhub/internal/ent/datastorage"
+	"github.com/looplj/axonhub/internal/ent/externalauthtransaction"
 	"github.com/looplj/axonhub/internal/ent/invitation"
 	"github.com/looplj/axonhub/internal/ent/model"
 	"github.com/looplj/axonhub/internal/ent/oidcidentity"
@@ -71,6 +72,8 @@ type Client struct {
 	ChannelProbe *ChannelProbeClient
 	// DataStorage is the client for interacting with the DataStorage builders.
 	DataStorage *DataStorageClient
+	// ExternalAuthTransaction is the client for interacting with the ExternalAuthTransaction builders.
+	ExternalAuthTransaction *ExternalAuthTransactionClient
 	// Invitation is the client for interacting with the Invitation builders.
 	Invitation *InvitationClient
 	// Model is the client for interacting with the Model builders.
@@ -142,6 +145,7 @@ func (c *Client) init() {
 	c.ChannelOverrideTemplate = NewChannelOverrideTemplateClient(c.config)
 	c.ChannelProbe = NewChannelProbeClient(c.config)
 	c.DataStorage = NewDataStorageClient(c.config)
+	c.ExternalAuthTransaction = NewExternalAuthTransactionClient(c.config)
 	c.Invitation = NewInvitationClient(c.config)
 	c.Model = NewModelClient(c.config)
 	c.OIDCIdentity = NewOIDCIdentityClient(c.config)
@@ -267,6 +271,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		ChannelOverrideTemplate:  NewChannelOverrideTemplateClient(cfg),
 		ChannelProbe:             NewChannelProbeClient(cfg),
 		DataStorage:              NewDataStorageClient(cfg),
+		ExternalAuthTransaction:  NewExternalAuthTransactionClient(cfg),
 		Invitation:               NewInvitationClient(cfg),
 		Model:                    NewModelClient(cfg),
 		OIDCIdentity:             NewOIDCIdentityClient(cfg),
@@ -319,6 +324,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		ChannelOverrideTemplate:  NewChannelOverrideTemplateClient(cfg),
 		ChannelProbe:             NewChannelProbeClient(cfg),
 		DataStorage:              NewDataStorageClient(cfg),
+		ExternalAuthTransaction:  NewExternalAuthTransactionClient(cfg),
 		Invitation:               NewInvitationClient(cfg),
 		Model:                    NewModelClient(cfg),
 		OIDCIdentity:             NewOIDCIdentityClient(cfg),
@@ -375,12 +381,12 @@ func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.APIKey, c.APIKeyProfileTemplate, c.Channel, c.ChannelModelPrice,
 		c.ChannelModelPriceVersion, c.ChannelOverrideTemplate, c.ChannelProbe,
-		c.DataStorage, c.Invitation, c.Model, c.OIDCIdentity, c.Plugin,
-		c.PluginSchedule, c.PluginScheduleRun, c.PluginStorage, c.PluginTableOperation,
-		c.PluginTableStorage, c.Project, c.Prompt, c.PromptProtectionRule,
-		c.ProviderQuotaStatus, c.Request, c.RequestBodyChunk, c.RequestBodyChunkRef,
-		c.RequestExecution, c.Role, c.System, c.Thread, c.Trace, c.UsageLog, c.User,
-		c.UserProject, c.UserRole,
+		c.DataStorage, c.ExternalAuthTransaction, c.Invitation, c.Model,
+		c.OIDCIdentity, c.Plugin, c.PluginSchedule, c.PluginScheduleRun,
+		c.PluginStorage, c.PluginTableOperation, c.PluginTableStorage, c.Project,
+		c.Prompt, c.PromptProtectionRule, c.ProviderQuotaStatus, c.Request,
+		c.RequestBodyChunk, c.RequestBodyChunkRef, c.RequestExecution, c.Role,
+		c.System, c.Thread, c.Trace, c.UsageLog, c.User, c.UserProject, c.UserRole,
 	} {
 		n.Use(hooks...)
 	}
@@ -392,12 +398,12 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.APIKey, c.APIKeyProfileTemplate, c.Channel, c.ChannelModelPrice,
 		c.ChannelModelPriceVersion, c.ChannelOverrideTemplate, c.ChannelProbe,
-		c.DataStorage, c.Invitation, c.Model, c.OIDCIdentity, c.Plugin,
-		c.PluginSchedule, c.PluginScheduleRun, c.PluginStorage, c.PluginTableOperation,
-		c.PluginTableStorage, c.Project, c.Prompt, c.PromptProtectionRule,
-		c.ProviderQuotaStatus, c.Request, c.RequestBodyChunk, c.RequestBodyChunkRef,
-		c.RequestExecution, c.Role, c.System, c.Thread, c.Trace, c.UsageLog, c.User,
-		c.UserProject, c.UserRole,
+		c.DataStorage, c.ExternalAuthTransaction, c.Invitation, c.Model,
+		c.OIDCIdentity, c.Plugin, c.PluginSchedule, c.PluginScheduleRun,
+		c.PluginStorage, c.PluginTableOperation, c.PluginTableStorage, c.Project,
+		c.Prompt, c.PromptProtectionRule, c.ProviderQuotaStatus, c.Request,
+		c.RequestBodyChunk, c.RequestBodyChunkRef, c.RequestExecution, c.Role,
+		c.System, c.Thread, c.Trace, c.UsageLog, c.User, c.UserProject, c.UserRole,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -422,6 +428,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ChannelProbe.mutate(ctx, m)
 	case *DataStorageMutation:
 		return c.DataStorage.mutate(ctx, m)
+	case *ExternalAuthTransactionMutation:
+		return c.ExternalAuthTransaction.mutate(ctx, m)
 	case *InvitationMutation:
 		return c.Invitation.mutate(ctx, m)
 	case *ModelMutation:
@@ -1823,6 +1831,140 @@ func (c *DataStorageClient) mutate(ctx context.Context, m *DataStorageMutation) 
 		return (&DataStorageDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown DataStorage mutation op: %q", m.Op())
+	}
+}
+
+// ExternalAuthTransactionClient is a client for the ExternalAuthTransaction schema.
+type ExternalAuthTransactionClient struct {
+	config
+}
+
+// NewExternalAuthTransactionClient returns a client for the ExternalAuthTransaction from the given config.
+func NewExternalAuthTransactionClient(c config) *ExternalAuthTransactionClient {
+	return &ExternalAuthTransactionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `externalauthtransaction.Hooks(f(g(h())))`.
+func (c *ExternalAuthTransactionClient) Use(hooks ...Hook) {
+	c.hooks.ExternalAuthTransaction = append(c.hooks.ExternalAuthTransaction, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `externalauthtransaction.Intercept(f(g(h())))`.
+func (c *ExternalAuthTransactionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.ExternalAuthTransaction = append(c.inters.ExternalAuthTransaction, interceptors...)
+}
+
+// Create returns a builder for creating a ExternalAuthTransaction entity.
+func (c *ExternalAuthTransactionClient) Create() *ExternalAuthTransactionCreate {
+	mutation := newExternalAuthTransactionMutation(c.config, OpCreate)
+	return &ExternalAuthTransactionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of ExternalAuthTransaction entities.
+func (c *ExternalAuthTransactionClient) CreateBulk(builders ...*ExternalAuthTransactionCreate) *ExternalAuthTransactionCreateBulk {
+	return &ExternalAuthTransactionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *ExternalAuthTransactionClient) MapCreateBulk(slice any, setFunc func(*ExternalAuthTransactionCreate, int)) *ExternalAuthTransactionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &ExternalAuthTransactionCreateBulk{err: fmt.Errorf("calling to ExternalAuthTransactionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*ExternalAuthTransactionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &ExternalAuthTransactionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for ExternalAuthTransaction.
+func (c *ExternalAuthTransactionClient) Update() *ExternalAuthTransactionUpdate {
+	mutation := newExternalAuthTransactionMutation(c.config, OpUpdate)
+	return &ExternalAuthTransactionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *ExternalAuthTransactionClient) UpdateOne(_m *ExternalAuthTransaction) *ExternalAuthTransactionUpdateOne {
+	mutation := newExternalAuthTransactionMutation(c.config, OpUpdateOne, withExternalAuthTransaction(_m))
+	return &ExternalAuthTransactionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *ExternalAuthTransactionClient) UpdateOneID(id int) *ExternalAuthTransactionUpdateOne {
+	mutation := newExternalAuthTransactionMutation(c.config, OpUpdateOne, withExternalAuthTransactionID(id))
+	return &ExternalAuthTransactionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for ExternalAuthTransaction.
+func (c *ExternalAuthTransactionClient) Delete() *ExternalAuthTransactionDelete {
+	mutation := newExternalAuthTransactionMutation(c.config, OpDelete)
+	return &ExternalAuthTransactionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *ExternalAuthTransactionClient) DeleteOne(_m *ExternalAuthTransaction) *ExternalAuthTransactionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *ExternalAuthTransactionClient) DeleteOneID(id int) *ExternalAuthTransactionDeleteOne {
+	builder := c.Delete().Where(externalauthtransaction.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &ExternalAuthTransactionDeleteOne{builder}
+}
+
+// Query returns a query builder for ExternalAuthTransaction.
+func (c *ExternalAuthTransactionClient) Query() *ExternalAuthTransactionQuery {
+	return &ExternalAuthTransactionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeExternalAuthTransaction},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a ExternalAuthTransaction entity by its id.
+func (c *ExternalAuthTransactionClient) Get(ctx context.Context, id int) (*ExternalAuthTransaction, error) {
+	return c.Query().Where(externalauthtransaction.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *ExternalAuthTransactionClient) GetX(ctx context.Context, id int) *ExternalAuthTransaction {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *ExternalAuthTransactionClient) Hooks() []Hook {
+	hooks := c.hooks.ExternalAuthTransaction
+	return append(hooks[:len(hooks):len(hooks)], externalauthtransaction.Hooks[:]...)
+}
+
+// Interceptors returns the client interceptors.
+func (c *ExternalAuthTransactionClient) Interceptors() []Interceptor {
+	return c.inters.ExternalAuthTransaction
+}
+
+func (c *ExternalAuthTransactionClient) mutate(ctx context.Context, m *ExternalAuthTransactionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&ExternalAuthTransactionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&ExternalAuthTransactionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&ExternalAuthTransactionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&ExternalAuthTransactionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown ExternalAuthTransaction mutation op: %q", m.Op())
 	}
 }
 
@@ -6039,19 +6181,19 @@ type (
 	hooks struct {
 		APIKey, APIKeyProfileTemplate, Channel, ChannelModelPrice,
 		ChannelModelPriceVersion, ChannelOverrideTemplate, ChannelProbe, DataStorage,
-		Invitation, Model, OIDCIdentity, Plugin, PluginSchedule, PluginScheduleRun,
-		PluginStorage, PluginTableOperation, PluginTableStorage, Project, Prompt,
-		PromptProtectionRule, ProviderQuotaStatus, Request, RequestBodyChunk,
-		RequestBodyChunkRef, RequestExecution, Role, System, Thread, Trace, UsageLog,
-		User, UserProject, UserRole []ent.Hook
+		ExternalAuthTransaction, Invitation, Model, OIDCIdentity, Plugin,
+		PluginSchedule, PluginScheduleRun, PluginStorage, PluginTableOperation,
+		PluginTableStorage, Project, Prompt, PromptProtectionRule, ProviderQuotaStatus,
+		Request, RequestBodyChunk, RequestBodyChunkRef, RequestExecution, Role, System,
+		Thread, Trace, UsageLog, User, UserProject, UserRole []ent.Hook
 	}
 	inters struct {
 		APIKey, APIKeyProfileTemplate, Channel, ChannelModelPrice,
 		ChannelModelPriceVersion, ChannelOverrideTemplate, ChannelProbe, DataStorage,
-		Invitation, Model, OIDCIdentity, Plugin, PluginSchedule, PluginScheduleRun,
-		PluginStorage, PluginTableOperation, PluginTableStorage, Project, Prompt,
-		PromptProtectionRule, ProviderQuotaStatus, Request, RequestBodyChunk,
-		RequestBodyChunkRef, RequestExecution, Role, System, Thread, Trace, UsageLog,
-		User, UserProject, UserRole []ent.Interceptor
+		ExternalAuthTransaction, Invitation, Model, OIDCIdentity, Plugin,
+		PluginSchedule, PluginScheduleRun, PluginStorage, PluginTableOperation,
+		PluginTableStorage, Project, Prompt, PromptProtectionRule, ProviderQuotaStatus,
+		Request, RequestBodyChunk, RequestBodyChunkRef, RequestExecution, Role, System,
+		Thread, Trace, UsageLog, User, UserProject, UserRole []ent.Interceptor
 	}
 )

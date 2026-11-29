@@ -285,6 +285,31 @@ var (
 			},
 		},
 	}
+	// ExternalAuthTransactionsColumns holds the columns for the "external_auth_transactions" table.
+	ExternalAuthTransactionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "slot", Type: field.TypeString, Size: 150},
+		{Name: "expires_at_ms", Type: field.TypeInt64},
+		{Name: "payload", Type: field.TypeString, Size: 1024},
+	}
+	// ExternalAuthTransactionsTable holds the schema information for the "external_auth_transactions" table.
+	ExternalAuthTransactionsTable = &schema.Table{
+		Name:       "external_auth_transactions",
+		Columns:    ExternalAuthTransactionsColumns,
+		PrimaryKey: []*schema.Column{ExternalAuthTransactionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "external_auth_transactions_by_slot",
+				Unique:  true,
+				Columns: []*schema.Column{ExternalAuthTransactionsColumns[1]},
+			},
+			{
+				Name:    "external_auth_transactions_by_expiry",
+				Unique:  false,
+				Columns: []*schema.Column{ExternalAuthTransactionsColumns[2]},
+			},
+		},
+	}
 	// InvitationsColumns holds the columns for the "invitations" table.
 	InvitationsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -1299,6 +1324,7 @@ var (
 		ChannelOverrideTemplatesTable,
 		ChannelProbesTable,
 		DataStoragesTable,
+		ExternalAuthTransactionsTable,
 		InvitationsTable,
 		ModelsTable,
 		OidcIdentitiesTable,

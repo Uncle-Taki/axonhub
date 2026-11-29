@@ -105,6 +105,18 @@ func (f DataStorageFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value,
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DataStorageMutation", m)
 }
 
+// The ExternalAuthTransactionFunc type is an adapter to allow the use of ordinary
+// function as ExternalAuthTransaction mutator.
+type ExternalAuthTransactionFunc func(context.Context, *ent.ExternalAuthTransactionMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ExternalAuthTransactionFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ExternalAuthTransactionMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ExternalAuthTransactionMutation", m)
+}
+
 // The InvitationFunc type is an adapter to allow the use of ordinary
 // function as Invitation mutator.
 type InvitationFunc func(context.Context, *ent.InvitationMutation) (ent.Value, error)

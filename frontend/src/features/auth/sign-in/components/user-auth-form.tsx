@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/password-input';
-import { useSignIn, useOIDCProviders, useOIDCAuthorize } from '@/features/auth/data/auth';
+import { useSignIn, useOIDCProviders, useOIDCAuthorize, useExternalAuthStart } from '@/features/auth/data/auth';
+import { useSystemStatus } from '@/features/auth/data/initialization';
 import { LogIn } from 'lucide-react';
 
 type UserAuthFormProps = HTMLAttributes<HTMLFormElement> & {
@@ -31,6 +32,10 @@ export function UserAuthForm({ className, redirect, ...props }: UserAuthFormProp
   const signInMutation = useSignIn(redirect);
   const { data: oidcProviders } = useOIDCProviders();
   const oidcAuthorizeMutation = useOIDCAuthorize(redirect);
+  const externalAuthStart = useExternalAuthStart(redirect);
+  const { data: systemStatus } = useSystemStatus();
+  const externalProviders = systemStatus?.externalAuthProviders ?? [];
+  const hasSSOProviders = !!oidcProviders?.length || externalProviders.length > 0;
 
   const formSchema = createFormSchema(t);
   const form = useForm<z.infer<typeof formSchema>>({
@@ -111,7 +116,7 @@ export function UserAuthForm({ className, redirect, ...props }: UserAuthFormProp
         </form>
       )}
         
-        {oidcProviders && oidcProviders.length > 0 && (
+        {hasSSOProviders && (
           <div className={cn(!isPasswordLoginDisabled && 'mt-6')}>
             {!isPasswordLoginDisabled && (
               <div className='relative'>
@@ -124,8 +129,8 @@ export function UserAuthForm({ className, redirect, ...props }: UserAuthFormProp
               </div>
             )}
 
-            <div className={cn(oidcProviders.length > 0 && !isPasswordLoginDisabled && 'mt-6', 'grid gap-2')}>
-              {oidcProviders.map((provider) => {
+            <div className={cn(!isPasswordLoginDisabled && 'mt-6', 'grid gap-2')}>
+              {oidcProviders?.map((provider) => {
                 const isInactive = provider.active === false;
                 const providerId = provider.id || provider.name;
                 const providerLabel = provider.display_name || provider.name;
@@ -166,6 +171,19 @@ export function UserAuthForm({ className, redirect, ...props }: UserAuthFormProp
                   </Button>
                 );
               })}
+              {externalProviders.map((provider) => (
+                <Button
+                  key={`external-${provider.id}`}
+                  type='button'
+                  variant='outline'
+                  className='h-auto w-full border-slate-300 py-3'
+                  disabled={externalAuthStart.isPending}
+                  onClick={() => externalAuthStart.mutate(provider.id)}
+                >
+                  <LogIn className='mr-2 h-4 w-4' />
+                  <span className='truncate'>{provider.displayName}</span>
+                </Button>
+              ))}
             </div>
           </div>
         )}

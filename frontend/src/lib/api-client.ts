@@ -112,9 +112,14 @@ export async function apiRequest<T>(endpoint: string, options: ApiRequestOptions
   }
 }
 
+export interface SystemStatus {
+  isInitialized: boolean;
+  externalAuthProviders?: { id: string; displayName: string }[];
+}
+
 // System API endpoints
 export const systemApi = {
-  getStatus: (): Promise<{ isInitialized: boolean }> => apiRequest('/admin/system/status'),
+  getStatus: (): Promise<SystemStatus> => apiRequest('/admin/system/status'),
 
   initialize: (data: {
     ownerEmail: string;

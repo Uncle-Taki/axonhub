@@ -10,9 +10,10 @@ import { AuthUser } from '@/stores/authStore';
 import { useProjectStore } from '@/stores/projectStore';
 import { getHiddenNavItems } from '@/stores/sidebarPrefsStore';
 import { authApi } from '@/lib/api-client';
+import { appPath } from '@/lib/app-path';
 import i18n from '@/lib/i18n';
 import { isProjectSelectionValid } from '@/lib/project-membership';
-import { consumeOIDCRedirect, getSafeRedirect, storeOIDCRedirect } from '@/lib/auth-redirect';
+import { consumeOIDCRedirect, getSafeRedirect, getSafeRoutePath, storeOIDCRedirect } from '@/lib/auth-redirect';
 
 export interface SignInInput {
   email: string;
@@ -136,6 +137,36 @@ export function useSignOut() {
     // Redirect to sign in page
     router.navigate({ to: '/sign-in' });
   };
+}
+
+const EXTERNAL_RETURN_PATHS = new Set(['/', '/project/playground', '/project/requests']);
+
+export function useExternalAuthStart(redirect?: string) {
+  return useMutation({
+    retry: false,
+    mutationFn: async (provider: string) => {
+      // The backend compares the return path exactly, so send the app-relative
+      // route and drop query/hash; a base-path deployment must not leak its
+      // prefix into the value sent over the wire.
+      const routePath = getSafeRoutePath(redirect);
+      const returnPath = routePath && EXTERNAL_RETURN_PATHS.has(routePath) ? routePath : undefined;
+      const response = await fetch(appPath('/oauth/external/start'), {
+        method: 'POST',
+        mode: 'same-origin',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json', 'X-AxonHub-External-Auth': '1' },
+        body: JSON.stringify({ provider, returnPath }),
+      });
+      if (!response.ok) throw new Error();
+      const { loginUrl } = await response.json();
+      if (typeof loginUrl !== 'string' || !loginUrl.startsWith('https://')) throw new Error();
+      return loginUrl;
+    },
+    onSuccess: (loginUrl) => window.location.assign(loginUrl),
+    onError: () => toast.error(i18n.t('auth.signIn.external.failed')),
+  });
 }
 
 export function useOIDCProviders() {

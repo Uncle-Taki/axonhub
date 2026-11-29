@@ -361,6 +361,7 @@
   "auth.signIn.form.password.placeholder": "输入您的密码",
   "auth.signIn.form.signInButton": "登录",
   "auth.signIn.form.signingIn": "登录中...",
+  "auth.signIn.external.failed": "外部登录失败。如果服务繁忙，请稍后重新登录。",
   "auth.signIn.oidc.divider": "或使用以下方式登录",
   "auth.signIn.validation.emailRequired": "邮箱不能为空",
   "auth.signIn.validation.emailInvalid": "请输入有效的邮箱地址",

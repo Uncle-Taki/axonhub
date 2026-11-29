@@ -47,6 +47,22 @@ export function getSafeRedirect(redirect?: string): string | undefined {
   }
 }
 
+// Return the application route (base path removed) for a local redirect,
+// discarding query and hash. Unlike getSafeRedirect, this is only for flows
+// whose server side accepts an exact route path.
+export function getSafeRoutePath(redirect?: string): string | undefined {
+  const safeRedirect = getSafeRedirect(redirect);
+  if (!safeRedirect) {
+    return undefined;
+  }
+
+  try {
+    return appRoutePath(new URL(safeRedirect, window.location.origin).pathname);
+  } catch {
+    return undefined;
+  }
+}
+
 export function storeOIDCRedirect(redirect?: string): void {
   try {
     const safeRedirect = getSafeRedirect(redirect);

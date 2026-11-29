@@ -41,6 +41,7 @@ var Module = fx.Module("biz",
 	fx.Provide(NewQuotaService),
 	fx.Provide(NewProviderQuotaService),
 	fx.Provide(NewOIDCService),
+	fx.Provide(NewExternalAuthService),
 	fx.Provide(NewAPIKeyProfileTemplateService),
 	fx.Provide(NewCatalogService),
 	fx.Invoke(func(channelSvc *ChannelService, quotaSvc *ProviderQuotaService) {

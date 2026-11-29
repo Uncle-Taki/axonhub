@@ -13,6 +13,7 @@ import (
 	"github.com/looplj/axonhub/internal/ent/channelmodelpriceversion"
 	"github.com/looplj/axonhub/internal/ent/channeloverridetemplate"
 	"github.com/looplj/axonhub/internal/ent/datastorage"
+	"github.com/looplj/axonhub/internal/ent/externalauthtransaction"
 	"github.com/looplj/axonhub/internal/ent/invitation"
 	"github.com/looplj/axonhub/internal/ent/model"
 	"github.com/looplj/axonhub/internal/ent/oidcidentity"
@@ -367,6 +368,25 @@ func init() {
 	datastorageDescPrimary := datastorageFields[2].Descriptor()
 	// datastorage.DefaultPrimary holds the default value on creation for the primary field.
 	datastorage.DefaultPrimary = datastorageDescPrimary.Default.(bool)
+	externalauthtransaction.Policy = privacy.NewPolicies(schema.ExternalAuthTransaction{})
+	externalauthtransaction.Hooks[0] = func(next ent.Mutator) ent.Mutator {
+		return ent.MutateFunc(func(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+			if err := externalauthtransaction.Policy.EvalMutation(ctx, m); err != nil {
+				return nil, err
+			}
+			return next.Mutate(ctx, m)
+		})
+	}
+	externalauthtransactionFields := schema.ExternalAuthTransaction{}.Fields()
+	_ = externalauthtransactionFields
+	// externalauthtransactionDescSlot is the schema descriptor for slot field.
+	externalauthtransactionDescSlot := externalauthtransactionFields[0].Descriptor()
+	// externalauthtransaction.SlotValidator is a validator for the "slot" field. It is called by the builders before save.
+	externalauthtransaction.SlotValidator = externalauthtransactionDescSlot.Validators[0].(func(string) error)
+	// externalauthtransactionDescPayload is the schema descriptor for payload field.
+	externalauthtransactionDescPayload := externalauthtransactionFields[2].Descriptor()
+	// externalauthtransaction.PayloadValidator is a validator for the "payload" field. It is called by the builders before save.
+	externalauthtransaction.PayloadValidator = externalauthtransactionDescPayload.Validators[0].(func(string) error)
 	invitationMixin := schema.Invitation{}.Mixin()
 	invitation.Policy = privacy.NewPolicies(schema.Invitation{})
 	invitation.Hooks[0] = func(next ent.Mutator) ent.Mutator {
