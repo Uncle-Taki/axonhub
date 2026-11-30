@@ -2,6 +2,8 @@
 
 AxonHub 可使用实现 External Authentication Protocol v1 的身份提供方，为已有的仪表板用户登录。AxonHub 签发自己的仪表板会话，并继续使用本地账户、角色和项目成员关系授权。此功能默认关闭，与密码和 OpenID Connect 登录相互独立。该 HTTP 协议单独定义，并未实现 OAuth、OIDC 或 RFC 8693 令牌交换。
 
+完整的线上协议参考见[外部身份认证协议 v1 实现配置说明](external-authentication-protocol.md)及其 [OpenAPI 草图](../../reference/external-authentication-v1.openapi.yaml)。两者均根据当前实现重建，仍需与正式协议核对。提供方支持时应优先使用现有 OIDC。
+
 ## 注册仪表板
 
 在每个身份提供方登记 audience、独立的服务凭证及精确的 HTTPS 回调地址。回调路径由 `server.base_path` 加 `/oauth/external/callback` 组成，并使用 `server.public_url` 的域名。例如，挂载在 `/tools` 时登记 `https://dashboard.example.com/tools/oauth/external/callback`。按需保留公网端口，省略查询参数、片段及结尾斜杠。

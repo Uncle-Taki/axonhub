@@ -2,6 +2,8 @@
 
 AxonHub can use a provider that implements External Authentication Protocol v1 to sign in existing dashboard users. AxonHub issues its own dashboard session, and local accounts, roles, and project memberships govern access. The feature is off by default and is independent of password and OpenID Connect sign-in. This HTTP profile has its own protocol and does not implement OAuth, OIDC, or RFC 8693 token exchange.
 
+The complete wire reference is the [External Authentication Protocol v1 implementation profile](external-authentication-protocol.md) and its [OpenAPI sketch](../../reference/external-authentication-v1.openapi.yaml). Both are reconstructed from this build and await reconciliation with the normative protocol. Prefer existing OIDC when the provider supports it.
+
 ## Register the dashboard
 
 Register the audience, unique backend credential, and exact HTTPS callback with each provider. The callback is `server.base_path` followed by `/oauth/external/callback` on `server.public_url`. For example, a deployment mounted at `/tools` registers `https://dashboard.example.com/tools/oauth/external/callback`. Include the public port when required, and omit the query, fragment, and trailing slash.

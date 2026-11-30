@@ -44,13 +44,25 @@ func (e *ExternalRetryError) Unwrap() error { return e.Cause }
 type ExternalAuthService struct {
 	registry *externalauth.Registry
 	db       *ent.Client
-	auth     *AuthService
-	oidc     *OIDCService
-	now      func() time.Time
+	// signJWT issues the native dashboard session. It is a field rather than a
+	// direct AuthService call so regression tests can prove that denied or
+	// indeterminate flows never reach native token signing.
+	signJWT func(context.Context, *ent.User) (string, error)
+	oidc    *OIDCService
+	now     func() time.Time
 }
 
 func NewExternalAuthService(registry *externalauth.Registry, db *ent.Client, auth *AuthService, oidc *OIDCService) *ExternalAuthService {
-	return &ExternalAuthService{registry: registry, db: db, auth: auth, oidc: oidc, now: time.Now}
+	service := &ExternalAuthService{registry: registry, db: db, oidc: oidc, now: time.Now}
+	service.signJWT = auth.GenerateJWTToken
+
+	return service
+}
+
+// SetTokenSignerForTest replaces native dashboard token signing. It exists so
+// regression tests can assert that a flow never attempts to mint a session.
+func (s *ExternalAuthService) SetTokenSignerForTest(sign func(context.Context, *ent.User) (string, error)) {
+	s.signJWT = sign
 }
 
 type ExternalStart struct {
@@ -177,7 +189,14 @@ func (s *ExternalAuthService) Finish(ctx context.Context, in ExternalCallback, c
 			return nil, err
 		}
 		defer func() { _ = tx.Rollback() }()
-		return tx.User.Query().Where(user.IDEQ(link.UserID), user.StatusEQ(user.StatusActivated)).Only(host)
+		// Load the OIDC identities in the same primary-bound read. The login
+		// restriction decision must come from this snapshot; an unloaded edge
+		// would trigger a second query that may hit a stale replica or fail
+		// without a way to distinguish "unrestricted" from "unknown".
+		return tx.User.Query().
+			Where(user.IDEQ(link.UserID), user.StatusEQ(user.StatusActivated)).
+			WithOidcIdentities().
+			Only(host)
 	})
 	if ent.IsNotFound(err) {
 		return session, ErrExternalDenied
@@ -189,12 +208,20 @@ func (s *ExternalAuthService) Finish(ctx context.Context, in ExternalCallback, c
 		return session, ErrExternalDenied
 	}
 	// External authentication is not an OIDC login. Do not let a prelinked
-	// external identity bypass an account's existing login restriction, and
-	// fail closed if the policy dependency is unavailable.
-	if s.oidc == nil || s.oidc.IsUserRestrictedToOIDC(ctx, account) {
+	// external identity bypass an account's existing login restriction. The
+	// identities were loaded above, so an unloaded edge or read failure here is
+	// indeterminate policy, not permission to sign in.
+	if s.oidc == nil {
 		return session, ErrExternalDenied
 	}
-	token, err := s.auth.GenerateJWTToken(ctx, account)
+	restricted, err := s.oidc.IsUserRestrictedToOIDCLoaded(account)
+	if err != nil {
+		return session, ErrExternalUnavailable
+	}
+	if restricted {
+		return session, ErrExternalDenied
+	}
+	token, err := s.signJWT(ctx, account)
 	if err != nil || ctx.Err() != nil || !s.now().Before(expires) {
 		return session, ErrExternalUnavailable
 	}

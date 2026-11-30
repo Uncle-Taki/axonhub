@@ -1,0 +1,420 @@
+# AxonHub External Authentication Protocol v1 · implementation profile
+#
+# Status: DRAFT implementation profile, not a ratified contract. Reconstructed
+# from the AxonHub consumer implementation and a candidate proposed OpenAPI
+# document. Reconcile with the normative v1 specification before claiming
+# conformance. This is a private HTTP profile, not OAuth 2.0, OpenID Connect,
+# or RFC 8693 token exchange.
+openapi: 3.1.0
+info:
+  title: AxonHub External Authentication Protocol v1 (implementation profile)
+  version: 1.0.0-draft
+  description: |
+    Confidential server-to-server endpoints a provider exposes so AxonHub can
+    sign in an already-linked local dashboard user. HTTPS is mandatory and the
+    service credential is never exposed to a browser. The browser receives only
+    token/state/request_id in the fixed callback fragment; the callback itself
+    is a consumer document, not an endpoint in this contract.
+
+    Every request and response body is at most 8192 bytes. Providers must reject
+    duplicate JSON keys, trailing data, unknown request members, and incorrect
+    JSON types. Optional members must be omitted rather than sent as null.
+    Consumers ignore unknown response members (additive extension).
+  license:
+    name: Apache-2.0
+servers:
+  - url: https://identity.example.com
+    description: Documentation example only. Configure a trusted provider origin.
+tags:
+  - name: External authentication
+    description: Backend-only confidential-client APIs. Do not expose service credentials to a browser.
+paths:
+  /api/v1/auth/external/requests:
+    post:
+      operationId: createExternalAuthenticationRequest
+      summary: Create a bound authentication request
+      description: |
+        Authenticate the service client before processing. `audience` must equal
+        the authenticated client and `redirect_uri` must exactly match its
+        registered callback. Persist state and the S256 challenge before login.
+        The consumer validates the returned login URL against its configured
+        trusted origin and path. There is no idempotent retry contract; abandon
+        uncertain requests.
+      tags: [External authentication]
+      security:
+        - ServiceCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRequest'
+            example:
+              audience: axonhub-dashboard
+              redirect_uri: https://dashboard.example.com/tools/oauth/external/callback
+              state: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+              code_challenge: Wa5m2m7Tu8RFnibL2wz_-Wz7dHQrOG2ui91Cnf57H5w
+              code_challenge_method: S256
+      responses:
+        '201':
+          description: Request created.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+            X-Request-ID: { $ref: '#/components/headers/RequestID' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedRequest'
+              example:
+                request_id: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI
+                login_url: https://identity.example.com/sign-in?request_id=AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI
+                expires_in: 300
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/UnauthorizedClient' }
+        '403': { $ref: '#/components/responses/RequestNotAllowed' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/auth/external/redirect-tokens/redeem:
+    post:
+      operationId: redeemExternalRedirectToken
+      summary: Atomically redeem a single-use redirect token
+      description: |
+        Authenticate the service client before token lookup. Match the token,
+        audience, request ID, exact callback, and S256 verifier, require a live
+        request, and consume atomically. Exactly one success is possible; no
+        identity may be returned before consumption. Every unusable token,
+        including a wrong binding, expiry, or replay, returns the same generic
+        `INVALID_TOKEN`. After a timeout, 5xx, or ambiguous outcome the consumer
+        must not retry and must start a new login.
+      tags: [External authentication]
+      security:
+        - ServiceCredential: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedeemRequest'
+            example:
+              token: AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM
+              request_id: AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI
+              audience: axonhub-dashboard
+              redirect_uri: https://dashboard.example.com/tools/oauth/external/callback
+              code_verifier: EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE
+      responses:
+        '200':
+          description: Token consumed; identity returned.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+            X-Request-ID: { $ref: '#/components/headers/RequestID' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExternalIdentity'
+              example:
+                iss: https://identity.example.com
+                sub: employee-7f23
+        '400': { $ref: '#/components/responses/InvalidRedemption' }
+        '401': { $ref: '#/components/responses/UnauthorizedClient' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMedia' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    ServiceCredential:
+      type: http
+      scheme: bearer
+      description: |
+        Independent high-entropy per-client service credential. Not a user JWT
+        or provider signing key. One authenticated client per credential.
+  headers:
+    NoStore:
+      description: Required on every response.
+      schema:
+        type: string
+        const: no-store
+    RequestID:
+      description: Optional bounded correlation ID; no credentials or PII.
+      schema:
+        type: string
+        maxLength: 128
+    RetryAfterSeconds:
+      description: Integer seconds. Required for 429.
+      schema:
+        type: string
+        pattern: '^[0-9]+$'
+  schemas:
+    OpaqueValue:
+      type: string
+      description: 32 random bytes as unpadded base64url, 43 characters.
+      minLength: 43
+      maxLength: 43
+      pattern: '^[A-Za-z0-9_-]{43}$'
+    Audience:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+    RedirectURI:
+      type: string
+      format: uri
+      maxLength: 2048
+      pattern: '^https://'
+      description: |
+        Exact registered HTTPS callback; no userinfo, query, fragment, wildcard,
+        or runtime normalization.
+    CreateRequest:
+      type: object
+      additionalProperties: false
+      required: [audience, redirect_uri, state, code_challenge, code_challenge_method]
+      properties:
+        audience:
+          $ref: '#/components/schemas/Audience'
+        redirect_uri:
+          $ref: '#/components/schemas/RedirectURI'
+        state:
+          $ref: '#/components/schemas/OpaqueValue'
+          description: Consumer-generated value bound to the browser session.
+        code_challenge:
+          $ref: '#/components/schemas/OpaqueValue'
+          description: Unpadded base64url SHA-256 of the ASCII code_verifier.
+        code_challenge_method:
+          type: string
+          const: S256
+    CreatedRequest:
+      type: object
+      required: [request_id, login_url, expires_in]
+      properties:
+        request_id:
+          $ref: '#/components/schemas/OpaqueValue'
+        login_url:
+          type: string
+          format: uri
+          maxLength: 4096
+          pattern: '^https://'
+          description: |
+            Must use the exact configured login origin and path; may carry a
+            request transaction query. The consumer checks host and path.
+        expires_in:
+          type: integer
+          minimum: 1
+          maximum: 300
+          description: Request lifetime in seconds from creation.
+    RedeemRequest:
+      type: object
+      additionalProperties: false
+      required: [token, request_id, audience, redirect_uri, code_verifier]
+      properties:
+        token:
+          $ref: '#/components/schemas/OpaqueValue'
+          description: |
+            Opaque single-use credential. Should live at most 60 seconds and
+            never beyond the create request expiry.
+        request_id:
+          $ref: '#/components/schemas/OpaqueValue'
+        audience:
+          $ref: '#/components/schemas/Audience'
+        redirect_uri:
+          $ref: '#/components/schemas/RedirectURI'
+        code_verifier:
+          $ref: '#/components/schemas/OpaqueValue'
+          description: Backend-held random verifier matching the S256 challenge.
+    ExternalIdentity:
+      type: object
+      required: [iss, sub]
+      dependentRequired:
+        email_verified: [email]
+      properties:
+        iss:
+          type: string
+          format: uri
+          minLength: 1
+          maxLength: 2048
+          pattern: '^https://'
+          description: |
+            Stable issuer. The consumer compares it exactly with trusted
+            configuration.
+        sub:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: |
+            Opaque stable non-reassignable case-sensitive subject. The identity
+            key is (iss, sub), never email or profile fields.
+        email:
+          type: string
+          format: email
+          maxLength: 320
+          description: Optional mutable contact address; not an identity key.
+        email_verified:
+          type: boolean
+          description: |
+            Only with email. True requires verification evidence; absence means
+            unknown.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Optional display text; never authorization or linking input.
+        auth_time:
+          type: integer
+          minimum: 0
+          format: int64
+          description: |
+            Optional actual human authentication time in Unix seconds, not token
+            issue or profile update time.
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          enum:
+            - INTERNAL_ERROR
+            - INVALID_REQUEST
+            - INVALID_TOKEN
+            - RATE_LIMIT_EXCEEDED
+            - REQUEST_NOT_ALLOWED
+            - SERVICE_UNAVAILABLE
+            - UNAUTHORIZED_CLIENT
+        message:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: |
+            Safe human-readable text. Do not parse it and do not include
+            credentials, tokens, identity values, or infrastructure details.
+  responses:
+    InvalidRequest:
+      description: Invalid authentication request.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  error: { const: INVALID_REQUEST }
+    UnauthorizedClient:
+      description: Client authentication failed.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+        WWW-Authenticate:
+          description: Required for 401.
+          schema:
+            type: string
+            const: Bearer
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  error: { const: UNAUTHORIZED_CLIENT }
+    RequestNotAllowed:
+      description: Authentication request is not permitted. Create endpoint only.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  error: { const: REQUEST_NOT_ALLOWED }
+    TooLarge:
+      description: Request body is too large.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  error: { const: INVALID_REQUEST }
+    UnsupportedMedia:
+      description: Content type must be application/json.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  error: { const: INVALID_REQUEST }
+    RateLimited:
+      description: Too many authentication requests.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+        Retry-After: { $ref: '#/components/headers/RetryAfterSeconds' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  error: { const: RATE_LIMIT_EXCEEDED }
+    InternalError:
+      description: Authentication service failed.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  error: { const: INTERNAL_ERROR }
+    Unavailable:
+      description: Authentication service is temporarily unavailable.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+        Retry-After:
+          description: Optional integer seconds until a fresh login may be attempted.
+          schema:
+            type: string
+            pattern: '^[0-9]+$'
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/Error'
+              - type: object
+                properties:
+                  error: { const: SERVICE_UNAVAILABLE }
+    InvalidRedemption:
+      description: |
+        Malformed request (INVALID_REQUEST) or unusable token, binding, or
+        account (INVALID_TOKEN). No detailed token-state oracle.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      error: { const: INVALID_REQUEST }
+              - allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - type: object
+                    properties:
+                      error: { const: INVALID_TOKEN }
+x-status: implementation-profile-draft

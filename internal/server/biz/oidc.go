@@ -461,6 +461,12 @@ func (s *OIDCService) GetProviders(ctx context.Context) []ProviderInfo {
 
 // IsUserRestrictedToOIDC checks if the user is required to login via OIDC only
 // because they are linked to an OIDC provider that has OIDCLoginOnly enabled.
+//
+// Pre-auth callers may pass a user whose OIDC identities were not loaded. The
+// missing edge is read here as a fixed host operation. A read failure is logged
+// and treated as unrestricted, which preserves the existing password-login
+// contract. Callers that must fail closed on an indeterminate decision use
+// IsUserRestrictedToOIDCLoaded with an eagerly loaded user instead.
 func (s *OIDCService) IsUserRestrictedToOIDC(ctx context.Context, u *ent.User) bool {
 	if u == nil {
 		return false
@@ -494,6 +500,31 @@ func (s *OIDCService) IsUserRestrictedToOIDC(ctx context.Context, u *ent.User) b
 		}
 	}
 
+	return s.hasOIDCLoginOnlyIdentity(identities)
+}
+
+// IsUserRestrictedToOIDCLoaded evaluates the OIDC-only login policy using only
+// the OIDC identities already eager-loaded on u. Unlike IsUserRestrictedToOIDC,
+// it never performs a fallback query: an unloaded edge is an error. Callers that
+// treat a failed policy evaluation as a denial must use this method so a stale
+// replica read or transient lookup failure cannot become permission to sign in.
+func (s *OIDCService) IsUserRestrictedToOIDCLoaded(u *ent.User) (bool, error) {
+	if u == nil {
+		return false, nil
+	}
+	if u.Password == OIDC_ONLY_PLACEHOLDER {
+		return true, nil
+	}
+
+	identities, err := u.Edges.OidcIdentitiesOrErr()
+	if err != nil {
+		return false, fmt.Errorf("OIDC identities not loaded for user %d: %w", u.ID, err)
+	}
+
+	return s.hasOIDCLoginOnlyIdentity(identities), nil
+}
+
+func (s *OIDCService) hasOIDCLoginOnlyIdentity(identities []*ent.OIDCIdentity) bool {
 	for _, id := range identities {
 		for _, p := range s.cfg.Providers {
 			if p.issuer() == id.Issuer && p.OIDCLoginOnly {
