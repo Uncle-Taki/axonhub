@@ -1,0 +1,88 @@
+name: collector-local
+
+x-postgres: &postgres
+  image: postgres:16-alpine
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+    interval: 3s
+    timeout: 2s
+    retries: 15
+
+services:
+  axonhub:
+    image: collector-local/axonhub:v1.0.0-beta11
+    build: ./images/axonhub
+    init: true
+    restart: unless-stopped
+    ports: ["127.0.0.1:8090:8090"]
+    environment:
+      AXONHUB_DB_DIALECT: postgres
+      AXONHUB_DB_DSN: postgres://axonhub:${AXON_DB_PASSWORD:?}@axonhub-db:5432/axonhub?sslmode=disable
+    depends_on:
+      axonhub-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  axonhub-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: axonhub
+      POSTGRES_USER: axonhub
+      POSTGRES_PASSWORD: ${AXON_DB_PASSWORD:?}
+    volumes:
+      - axonhub-db:/var/lib/postgresql/data
+  heimdall:
+    image: collector-local/heimdall:local
+    build: ./images/heimdall
+    init: true
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      APP_PORT: "8080"
+      ENV: production
+      SWAGGER_HOST: localhost:8080
+      POSTGRES_HOST: heimdall-db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: heimdall
+      POSTGRES_PASSWORD: ${HEIMDALL_DB_PASSWORD:?}
+      POSTGRES_DB: heimdall
+      REDIS_ADDR: heimdall-redis:6379
+      HEIMDALL_JWT_SECRET_KEY: ${HEIMDALL_JWT:?}
+      PLATFORMS_JWT_SECRET_KEY: ${PLATFORMS_JWT:?}
+    depends_on:
+      heimdall-db:
+        condition: service_healthy
+      heimdall-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/swagger/doc.json"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  heimdall-db:
+    <<: *postgres
+    environment:
+      POSTGRES_DB: heimdall
+      POSTGRES_USER: heimdall
+      POSTGRES_PASSWORD: ${HEIMDALL_DB_PASSWORD:?}
+    volumes:
+      - heimdall-db:/var/lib/postgresql/data
+  heimdall-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - heimdall-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 15
+
+volumes:
+  axonhub-db:
+  heimdall-db:
+  heimdall-redis:
